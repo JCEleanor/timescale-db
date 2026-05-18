@@ -30,6 +30,7 @@ func main() {
 	defer pool.Close()
 
 	http.HandleFunc("/metrics", handlePostMetrics(pool))
+	http.HandleFunc("/metrics/search", handleGetIndividualMetrics(pool))
 	http.HandleFunc("/stats", handleGetStats(pool))
 
 	fmt.Println("Server is running on http://localhost:8080")
@@ -122,5 +123,52 @@ func handleGetStats(pool *pgxpool.Pool) http.HandlerFunc {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(stats)
 
+	}
+}
+
+func handleGetIndividualMetrics(pool *pgxpool.Pool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		// only allow GET requests
+		if r.Method != http.MethodGet {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+
+		location := r.URL.Query().Get("location")
+		if location == "" {
+			http.Error(w, "Missing 'location' query parameter", http.StatusBadRequest)
+			return
+		}
+
+		query := `SELECT time, location, temperature, humidity  FROM weather_metrics WHERE location = $1`
+		rows, err := pool.Query(r.Context(), query, location)
+		if err != nil {
+			http.Error(w, "Query failed", http.StatusInternalServerError)
+			return
+		}
+
+		defer rows.Close()
+		var stats []WeatherMetric
+		for rows.Next() {
+			var s WeatherMetric
+			// rows.Scan(...): This copies the data from the current database row into your Go struct.
+			// The order of variables must match the order in your SELECT statement.
+			err := rows.Scan(&s.Time, &s.Location, &s.Temperature, &s.Humidity)
+
+			if err != nil {
+				http.Error(w, "Internal error", http.StatusInternalServerError)
+				return
+			}
+			stats = append(stats, s)
+		}
+
+		// check for errors encountered during iteration
+		if err := rows.Err(); err != nil { // TODO: check this syntax
+			http.Error(w, "Internal error", http.StatusInternalServerError)
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(stats)
 	}
 }
