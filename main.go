@@ -30,7 +30,7 @@ func main() {
 	defer pool.Close()
 
 	http.HandleFunc("/metrics", handlePostMetrics(pool))
-	http.HandleFunc("/metrics/search", handleGetIndividualMetrics(pool))
+	http.HandleFunc("/metrics/search", handleGetMetricsByLocation(pool))
 	http.HandleFunc("/stats", handleGetStats(pool))
 
 	fmt.Println("Server is running on http://localhost:8080")
@@ -126,7 +126,7 @@ func handleGetStats(pool *pgxpool.Pool) http.HandlerFunc {
 	}
 }
 
-func handleGetIndividualMetrics(pool *pgxpool.Pool) http.HandlerFunc {
+func handleGetMetricsByLocation(pool *pgxpool.Pool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// only allow GET requests
 		if r.Method != http.MethodGet {
